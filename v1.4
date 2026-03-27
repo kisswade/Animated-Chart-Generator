@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>动态柱状图生成器</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .app-wrapper {
+      display: flex;
+      flex: 1;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ===== Left Panel ===== */
+    .editor-panel {
+      width: 380px;
+      min-width: 340px;
+      background: #1a1d27;
+      border-right: 1px solid #2a2d3e;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .editor-header {
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid #2a2d3e;
+      flex-shrink: 0;
+    }
+    .editor-header h1 { font-size: 17px; font-weight: 700; color: #fff; letter-spacing: 0.5px; }
+    .editor-header p { font-size: 12px; color: #666; margin-top: 4px; }
+
+    .editor-body { flex: 1; overflow-y: auto; padding: 14px; }
+    .editor-body::-webkit-scrollbar { width: 4px; }
+    .editor-body::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+    .section {
+      background: #21243a;
+      border: 1px solid #2e3250;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #8899cc;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 11px 14px 9px;
+      border-bottom: 1px solid #2e3250;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .section-body { padding: 12px 14px; }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: #8899aa;
+      margin-bottom: 5px;
+      margin-top: 10px;
+    }
+    label:first-child { margin-top: 0; }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      background: #161828;
+      border: 1px solid #2e3250;
+      border-radius: 7px;
+      color: #dde;
+      font-size: 13px;
+      padding: 7px 10px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus { border-color: #5569ff; }
+    select { cursor: pointer; }
+    select option { background: #21243a; }
+
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    input[type="color"] { opacity: 0; position: absolute; width: 0; height: 0; }
+
+    .range-row { display: flex; align-items: center; gap: 10px; }
+    .range-row input[type="range"] { flex: 1; }
+    input[type="range"] { width: 100%; accent-color: #5569ff; height: 4px; cursor: pointer; }
+    .range-val { font-size: 12px; color: #7788cc; min-width: 36px; text-align: right; }
+
+    /* ===== Data Items ===== */
+    .data-items { display: flex; flex-direction: column; gap: 8px; }
+    .data-items-wrapper { max-height: 420px; overflow-y: auto; padding-right: 2px; }
+    .data-items-wrapper::-webkit-scrollbar { width: 3px; }
+    .data-items-wrapper::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+    .data-item {
+      background: #161828;
+      border: 1px solid #2e3250;
+      border-radius: 9px;
+      padding: 10px 10px 10px 12px;
+      position: relative;
+    }
+    .data-item-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+    /* 渐变色预览圆点 */
+    .item-color-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .item-label-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #2e3250;
+      border-radius: 0;
+      color: #dde;
+      font-size: 13px;
+      padding: 2px 4px;
+      outline: none;
+    }
+    .item-label-input:focus { border-bottom-color: #5569ff; }
+    .item-sublabel-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #1e2138;
+      border-radius: 0;
+      color: #7788aa;
+      font-size: 11px;
+      padding: 2px 4px;
+      outline: none;
+      margin-top: 3px;
+    }
+    .item-sublabel-input:focus { border-bottom-color: #5569ff; }
+
+    .btn-remove {
+      background: none;
+      border: none;
+      color: #556;
+      font-size: 16px;
+      cursor: pointer;
+      padding: 0 2px;
+      line-height: 1;
+      transition: color 0.2s;
+      flex-shrink: 0;
+    }
+    .btn-remove:hover { color: #ff5566; }
+
+    .item-value-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-top: 7px;
+    }
+    .item-value-input {
+      background: #21243a;
+      border: 1px solid #2e3250;
+      border-radius: 6px;
+      color: #dde;
+      font-size: 13px;
+      padding: 5px 8px;
+      outline: none;
+      width: 100%;
+    }
+    .item-value-input:focus { border-color: #5569ff; }
+
+    /* ===== 颜色选择器区域 ===== */
+    .item-color-section {
+      margin-top: 8px;
+      background: #1b1e30;
+      border: 1px solid #2a2d42;
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+    .item-color-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .color-tab {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      border: 1px solid #2e3250;
+      background: transparent;
+      color: #6677aa;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .color-tab.active {
+      background: #3344aa;
+      border-color: #5566cc;
+      color: #fff;
+    }
+
+    /* 纯色选择 */
+    .solid-color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .color-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid #3a3d55;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.15s;
+    }
+    .color-swatch:hover { transform: scale(1.1); }
+    .color-hex-input {
+      flex: 1;
+      background: #161828;
+      border: 1px solid #2e3250;
+      border-radius: 6px;
+      color: #dde;
+      font-size: 12px;
+      padding: 6px 8px;
+      outline: none;
+    }
+    .color-hex-input:focus { border-color: #5569ff; }
+
+    /* 渐变色选择 */
+    .gradient-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .gradient-preview {
+      flex: 1;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid #3a3d55;
+    }
+    .gradient-color-pair {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .grad-stop {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+    }
+    .grad-stop-swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: 1px solid #3a3d55;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .grad-stop-hex {
+      flex: 1;
+      background: #161828;
+      border: 1px solid #2e3250;
+      border-radius: 5px;
+      color: #dde;
+      font-size: 11px;
+      padding: 4px 6px;
+      outline: none;
+    }
+    .grad-stop-hex:focus { border-color: #5569ff; }
+    .grad-arrow { color: #445; font-size: 14px; flex-shrink: 0; }
+
+    /* 渐变方向 */
+    .grad-dir-row {
+      display: flex;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .grad-dir-btn {
+      flex: 1;
+      font-size: 11px;
+      padding: 3px 0;
+      border-radius: 5px;
+      border: 1px solid #2e3250;
+      background: transparent;
+      color: #6677aa;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+    }
+    .grad-dir-btn.active { background: #2a3060; border-color: #4455aa; color: #aabbee; }
+
+    /* 预设色板 */
+    .preset-swatches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .preset-chip {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .preset-chip:hover { transform: scale(1.15); border-color: rgba(255,255,255,0.3); }
+
+    .btn-add {
+      width: 100%;
+      margin-top: 8px;
+      background: #2a3060;
+      border: 1px dashed #4455aa;
+      border-radius: 9px;
+      color: #7788cc;
+      font-size: 13px;
+      padding: 9px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-add:hover { background: #333a70; color: #99aaee; border-color: #6677bb; }
+
+    /* ===== 背景色 ===== */
+    .bg-color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .bg-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid #3a3d55;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* ===== Preset Section ===== */
+    .btn-save-preset {
+      padding: 7px 14px;
+      background: #5569ff;
+      border: none;
+      border-radius: 7px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    .btn-save-preset:hover { background: #4455ee; }
+
+    .btn-preset-io {
+      flex: 1;
+      padding: 7px 0;
+      background: #2a2d3e;
+      border: 1px solid #3a3d52;
+      border-radius: 7px;
+      color: #aaa;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-preset-io:hover { background: #35384d; color: #ddd; border-color: #5569ff; }
+
+    .preset-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #161828;
+      border: 1px solid #2e3250;
+      border-radius: 8px;
+      padding: 7px 10px;
+      transition: border-color 0.15s;
+    }
+    .preset-item:hover { border-color: #5569ff44; }
+    .preset-item-name {
+      flex: 1;
+      font-size: 13px;
+      color: #dde;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .preset-item-name:hover { color: #8899ff; }
+    .preset-item-btn {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.12s;
+      flex-shrink: 0;
+    }
+    .preset-btn-apply {
+      background: #5569ff22;
+      border-color: #5569ff44;
+      color: #8899ff;
+    }
+    .preset-btn-apply:hover { background: #5569ff; color: #fff; border-color: #5569ff; }
+    .preset-btn-del {
+      background: #ff446622;
+      border-color: #ff446644;
+      color: #ff6688;
+    }
+    .preset-btn-del:hover { background: #ff4466; color: #fff; border-color: #ff4466; }
+
+    /* ===== Align Button Group ===== */
+    .align-btn-group {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .align-btn {
+      flex: 1;
+      padding: 5px 0;
+      font-size: 12px;
+      background: #2a2d3e;
+      border: 1px solid #3a3d52;
+      border-radius: 6px;
+      color: #aaa;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .align-btn:hover { background: #35384d; color: #ddd; }
+    .align-btn.active { background: #5569ff; border-color: #5569ff; color: #fff; font-weight: 600; }
+
+    /* ===== Anim Control Bar (between sections) ===== */
+    .anim-ctrl-bar {
+      display: flex;
+      gap: 10px;
+      margin: 6px 0 10px;
+      padding: 0 4px;
+    }
+    .btn-primary {
+      flex: 1;
+      background: linear-gradient(135deg, #5569ff, #3344dd);
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 11px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-secondary {
+      background: #21243a;
+      border: 1px solid #2e3250;
+      border-radius: 10px;
+      color: #8899cc;
+      font-size: 13px;
+      padding: 11px 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-secondary:hover { background: #2a2d45; color: #aabbdd; }
+
+    /* ===== Right Panel ===== */
+    .preview-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #0a0c14;
+      overflow: hidden;
+    }
+    .preview-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      border-bottom: 1px solid #1a1d27;
+      flex-shrink: 0;
+    }
+    .preview-toolbar-left { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot-red { background: #ff5f57; }
+    .dot-yellow { background: #febc2e; }
+    .dot-green { background: #28c840; }
+    .preview-label { font-size: 12px; color: #444; margin-left: 8px; }
+    .preview-toolbar-right { display: flex; gap: 8px; }
+    .btn-icon {
+      background: #1a1d27;
+      border: 1px solid #2a2d3e;
+      border-radius: 7px;
+      color: #8899aa;
+      font-size: 12px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-icon:hover { background: #21243a; color: #aabbdd; }
+    .btn-mp4 { background: #2a1d3a !important; border-color: #6644aa !important; color: #cc99ff !important; }
+    .btn-mp4:hover { background: #3a2a50 !important; color: #ddaaff !important; }
+
+    .preview-area {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 30px;
+      overflow: hidden;
+    }
+
+    /* ===== Chart ===== */
+    #chartContainer {
+      width: 100%;
+      max-width: 900px;
+      background: #12141f;
+      border-radius: 20px;
+      padding: 40px 48px 36px;
+      box-shadow: 0 0 60px rgba(0,0,0,0.6);
+    }
+    .chart-main-title {
+      font-size: 28px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 4px;
+      line-height: 1.2;
+    }
+    .chart-sub-title {
+      font-size: 14px;
+      color: #6677aa;
+      margin-bottom: 32px;
+    }
+    .chart-bars { display: flex; flex-direction: column; }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      padding: 5px 0;
+    }
+    .bar-label-wrap {
+      text-align: right;
+      padding-right: 14px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .bar-label-main {
+      font-size: 14px;
+      color: #aabbcc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .bar-label-sub {
+      font-size: 11px;
+      color: #556688;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.2;
+      margin-top: 1px;
+    }
+    .bar-track {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .bar-fill {
+      height: 36px;
+      border-radius: 6px;
+      width: 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      overflow: visible;
+      min-width: 0;
+    }
+    .bar-value {
+      position: absolute;
+      left: 100%;
+      margin-left: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      min-width: 44px;
+    }
+
+    @media (max-width: 900px) {
+      .app-wrapper { flex-direction: column; height: auto; overflow: auto; }
+      .editor-panel { width: 100%; min-width: 0; border-right: none; border-bottom: 1px solid #2a2d3e; }
+      .preview-panel { min-height: 500px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-wrapper">
+
+  <!-- ===== Editor ===== -->
+  <div class="editor-panel">
+    <div class="editor-header">
+      <h1>🎬 动态图表生成器</h1>
+      <p>配置参数后点击「播放动画」查看效果</p>
+    </div>
+
+    <div class="editor-body">
+
+      <!-- 标题 -->
+      <div class="section">
+        <div class="section-title">📝 标题设置</div>
+        <div class="section-body">
+          <label>主标题</label>
+          <input type="text" id="mainTitle" value="销售业绩排名" />
+          <label>副标题</label>
+          <input type="text" id="subTitle" value="2026 年第一季度数据" />
+          <label>全局默认字体</label>
+          <select id="fontFamily" onchange="updateChartStatic()">
+            <option value="'PingFang SC','Microsoft YaHei',sans-serif">苹方 / 微软雅黑（默认）</option>
+            <option value="'Source Han Sans SC','Noto Sans SC',sans-serif">思源黑体</option>
+            <option value="'Georgia','Times New Roman',serif">Georgia（衬线）</option>
+            <option value="'Arial','Helvetica',sans-serif">Arial（无衬线）</option>
+            <option value="'Courier New',monospace">Courier New（等宽）</option>
+            <option value="'Impact','Arial Black',sans-serif">Impact（粗体）</option>
+          </select>
+          <div class="row2" style="margin-top:10px;">
+            <div>
+              <label>主标题大小</label>
+              <div class="range-row">
+                <input type="range" id="mainTitleSize" min="16" max="60" value="28" oninput="document.getElementById('mainTitleSizeVal').textContent=this.value+'px';updateChartStatic()" />
+                <span class="range-val" id="mainTitleSizeVal">28px</span>
+              </div>
+            </div>
+            <div>
+              <label>副标题大小</label>
+              <div class="range-row">
+                <input type="range" id="subTitleSize" min="10" max="28" value="14" oninput="document.getElementById('subTitleSizeVal').textContent=this.value+'px';updateChartStatic()" />
+                <span class="range-val" id="subTitleSizeVal">14px</span>
+              </div>
+            </div>
+          </div>
+          <div class="row2" style="margin-top:10px;">
+            <div>
+              <label>主标题字体</label>
+              <select id="mainTitleFont" onchange="updateChartStatic()">
+                <option value="">跟随全局</option>
+                <option value="'PingFang SC','Microsoft YaHei',sans-serif">苹方/雅黑</option>
+                <option value="'Source Han Sans SC','Noto Sans SC',sans-serif">思源黑体</option>
+                <option value="'Georgia','Times New Roman',serif">Georgia</option>
+                <option value="'Arial','Helvetica',sans-serif">Arial</option>
+                <option value="'Courier New',monospace">Courier New</option>
+                <option value="'Impact','Arial Black',sans-serif">Impact</option>
+              </select>
+            </div>
+            <div>
+              <label>副标题字体</label>
+              <select id="subTitleFont" onchange="updateChartStatic()">
+                <option value="">跟随全局</option>
+                <option value="'PingFang SC','Microsoft YaHei',sans-serif">苹方/雅黑</option>
+                <option value="'Source Han Sans SC','Noto Sans SC',sans-serif">思源黑体</option>
+                <option value="'Georgia','Times New Roman',serif">Georgia</option>
+                <option value="'Arial','Helvetica',sans-serif">Arial</option>
+                <option value="'Courier New',monospace">Courier New</option>
+                <option value="'Impact','Arial Black',sans-serif">Impact</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 对齐方式 -->
+          <div class="row2" style="margin-top:10px;">
+            <div>
+              <label>主标题对齐</label>
+              <div class="align-btn-group" id="mainTitleAlignGroup">
+                <button class="align-btn active" data-val="left"   onclick="setAlign('mainTitleAlign','left',this)">左</button>
+                <button class="align-btn"        data-val="center" onclick="setAlign('mainTitleAlign','center',this)">中</button>
+                <button class="align-btn"        data-val="right"  onclick="setAlign('mainTitleAlign','right',this)">右</button>
+              </div>
+              <input type="hidden" id="mainTitleAlign" value="left" />
+            </div>
+            <div>
+              <label>副标题对齐</label>
+              <div class="align-btn-group" id="subTitleAlignGroup">
+                <button class="align-btn active" data-val="left"   onclick="setAlign('subTitleAlign','left',this)">左</button>
+                <button class="align-btn"        data-val="center" onclick="setAlign('subTitleAlign','center',this)">中</button>
+                <button class="align-btn"        data-val="right"  onclick="setAlign('subTitleAlign','right',this)">右</button>
+              </div>
+              <input type="hidden" id="subTitleAlign" value="left" />
+            </div>
+          </div>
+
+          <!-- 标题位置 -->
+          <div class="row2" style="margin-top:10px;">
+            <div>
+              <label>主标题下间距</label>
+              <div class="range-row">
+                <input type="range" id="mainTitleGap" min="0" max="40" value="4" oninput="document.getElementById('mainTitleGapVal').textContent=this.value+'px';updateChartStatic()" />
+                <span class="range-val" id="mainTitleGapVal">4px</span>
+              </div>
+            </div>
+            <div>
+              <label>副标题下间距</label>
+              <div class="range-row">
+                <input type="range" id="subTitleGap" min="0" max="80" value="32" oninput="document.getElementById('subTitleGapVal').textContent=this.value+'px';updateChartStatic()" />
+                <span class="range-val" id="subTitleGapVal">32px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 数据项 -->
+      <div class="section">
+        <div class="section-title">📊 数据项</div>
+        <div class="section-body">
+          <div class="data-items-wrapper">
+            <div class="data-items" id="dataItems"></div>
+          </div>
+          <button class="btn-add" onclick="addDataItem()">＋ 添加数据项</button>
+        </div>
+      </div>
+
+      <!-- 播放 / 重置 按钮区 -->
+      <div class="anim-ctrl-bar">
+        <button class="btn-secondary" onclick="resetAnimation()">↺ 重置</button>
+        <button class="btn-primary" onclick="playAnimation()">▶ 播放动画</button>
+      </div>
+
+      <!-- 柱状图样式 -->
+      <div class="section">
+        <div class="section-title">🎨 柱状图样式</div>
+        <div class="section-body">
+          <label>图表宽度</label>
+          <div class="range-row">
+            <input type="range" id="chartWidth" min="400" max="1400" step="20" value="900" oninput="document.getElementById('chartWidthVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="chartWidthVal">900px</span>
+          </div>
+          <label>图表内边距（上下）</label>
+          <div class="range-row">
+            <input type="range" id="chartPadV" min="16" max="80" step="4" value="40" oninput="document.getElementById('chartPadVVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="chartPadVVal">40px</span>
+          </div>
+          <label>图表内边距（左右）</label>
+          <div class="range-row">
+            <input type="range" id="chartPadH" min="16" max="100" step="4" value="48" oninput="document.getElementById('chartPadHVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="chartPadHVal">48px</span>
+          </div>
+          <label>柱状图高度</label>
+          <div class="range-row">
+            <input type="range" id="barHeight" min="20" max="72" value="36" oninput="document.getElementById('barHeightVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="barHeightVal">36px</span>
+          </div>
+          <label>柱间距</label>
+          <div class="range-row">
+            <input type="range" id="barGap" min="4" max="40" value="12" oninput="document.getElementById('barGapVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="barGapVal">12px</span>
+          </div>
+          <label>圆角半径</label>
+          <div class="range-row">
+            <input type="range" id="barRadius" min="0" max="36" value="6" oninput="document.getElementById('barRadiusVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="barRadiusVal">6px</span>
+          </div>
+          <label>标签字体大小</label>
+          <div class="range-row">
+            <input type="range" id="labelSize" min="10" max="24" value="14" oninput="document.getElementById('labelSizeVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="labelSizeVal">14px</span>
+          </div>
+          <label>标签字体</label>
+          <select id="labelFont" onchange="updateChartStatic()">
+            <option value="">跟随全局</option>
+            <option value="'PingFang SC','Microsoft YaHei',sans-serif">苹方/雅黑</option>
+            <option value="'Source Han Sans SC','Noto Sans SC',sans-serif">思源黑体</option>
+            <option value="'Georgia','Times New Roman',serif">Georgia</option>
+            <option value="'Arial','Helvetica',sans-serif">Arial</option>
+            <option value="'Courier New',monospace">Courier New</option>
+            <option value="'Impact','Arial Black',sans-serif">Impact</option>
+          </select>
+          <label>数值字体大小</label>
+          <div class="range-row">
+            <input type="range" id="valueSize" min="10" max="24" value="14" oninput="document.getElementById('valueSizeVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="valueSizeVal">14px</span>
+          </div>
+          <label>数值字体</label>
+          <select id="valueFont" onchange="updateChartStatic()">
+            <option value="">跟随全局</option>
+            <option value="'PingFang SC','Microsoft YaHei',sans-serif">苹方/雅黑</option>
+            <option value="'Source Han Sans SC','Noto Sans SC',sans-serif">思源黑体</option>
+            <option value="'Georgia','Times New Roman',serif">Georgia</option>
+            <option value="'Arial','Helvetica',sans-serif">Arial</option>
+            <option value="'Courier New',monospace">Courier New</option>
+            <option value="'Impact','Arial Black',sans-serif">Impact</option>
+            <option value="'Roboto Mono','Courier New',monospace">等宽数字</option>
+          </select>
+          <label>数值与柱子间距 <span style="color:#5566aa;font-size:11px;">（负值=重叠进去，正值=远离）</span></label>
+          <div class="range-row">
+            <input type="range" id="valueOffset" min="-60" max="120" step="2" value="8" oninput="document.getElementById('valueOffsetVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="valueOffsetVal">8px</span>
+          </div>
+          <label>标签列宽</label>
+          <div class="range-row">
+            <input type="range" id="labelWidth" min="40" max="220" value="110" oninput="document.getElementById('labelWidthVal').textContent=this.value+'px';updateChartStatic()" />
+            <span class="range-val" id="labelWidthVal">110px</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 动画设置 -->
+      <div class="section">
+        <div class="section-title">⚡ 动画设置</div>
+        <div class="section-body">
+          <label>动画时长</label>
+          <div class="range-row">
+            <input type="range" id="animDuration" min="500" max="5000" step="100" value="1800" oninput="document.getElementById('animDurationVal').textContent=(this.value/1000).toFixed(1)+'s'" />
+            <span class="range-val" id="animDurationVal">1.8s</span>
+          </div>
+          <label>缓动曲线</label>
+          <select id="animEasing">
+            <option value="easeOutCubic">EaseOutCubic（推荐）</option>
+            <option value="easeOutExpo">EaseOutExpo（急冲）</option>
+            <option value="easeInOutQuad">EaseInOutQuad（平滑）</option>
+            <option value="linear">Linear（匀速）</option>
+            <option value="easeOutBounce">EaseOutBounce（弹跳）</option>
+          </select>
+          <label>背景颜色</label>
+          <div class="bg-color-row">
+            <div class="bg-swatch" id="bgColorSwatch" style="background:#12141f;" onclick="document.getElementById('bgColorPicker').click()"></div>
+            <input type="color" id="bgColorPicker" value="#12141f" oninput="syncBgColor(this.value)" />
+            <input type="text" id="bgColorHex" value="#12141f" oninput="syncBgColorHex(this.value)" maxlength="7"
+              style="flex:1;background:#161828;border:1px solid #2e3250;border-radius:6px;color:#dde;font-size:12px;padding:6px 8px;outline:none;" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 预设方案 -->
+      <div class="section">
+        <div class="section-title">💾 预设方案</div>
+        <div class="section-body">
+          <!-- 保存当前 -->
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="text" id="presetNameInput" placeholder="输入方案名称…" style="flex:1;" />
+            <button class="btn-save-preset" onclick="savePreset()">保存</button>
+          </div>
+          <!-- 方案列表 -->
+          <div id="presetList" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;"></div>
+          <!-- 导出 / 导入 -->
+          <div style="display:flex;gap:8px;margin-top:12px;">
+            <button class="btn-preset-io" onclick="exportPresets()">⬇ 导出配置</button>
+            <button class="btn-preset-io" onclick="document.getElementById('importPresetFile').click()">⬆ 导入配置</button>
+            <input type="file" id="importPresetFile" accept=".json" style="display:none;" onchange="importPresets(this)" />
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+
+  </div>
+
+  <!-- ===== Preview ===== -->
+  <div class="preview-panel">
+    <div class="preview-toolbar">
+      <div class="preview-toolbar-left">
+        <div class="dot dot-red"></div>
+        <div class="dot dot-yellow"></div>
+        <div class="dot dot-green"></div>
+        <span class="preview-label">预览窗口</span>
+      </div>
+      <div class="preview-toolbar-right">
+        <button class="btn-icon" onclick="exportHTML()">⬇ 导出 HTML</button>
+        <button class="btn-icon btn-mp4" onclick="showMp4Panel()" id="btnMp4">🎬 导出 MP4</button>
+      </div>
+    </div>
+    <div class="preview-area">
+      <div id="chartContainer">
+        <div class="chart-main-title" id="chartMainTitle">销售业绩排名</div>
+        <div class="chart-sub-title" id="chartSubTitle">2026 年第一季度数据</div>
+        <div class="chart-bars" id="chartBars"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 预设色板（纯色 + 渐变）
+// ============================================================
+const SOLID_PRESETS = [
+  '#5569ff','#ff6b6b','#ffd166','#06d6a0','#a78bfa',
+  '#f97316','#22d3ee','#fb7185','#34d399','#facc15',
+  '#60a5fa','#e879f9','#f43f5e','#10b981','#8b5cf6',
+];
+const GRAD_PRESETS = [
+  { c1:'#5569ff', c2:'#22d3ee', dir:'to right' },
+  { c1:'#ff6b6b', c2:'#ffd166', dir:'to right' },
+  { c1:'#a78bfa', c2:'#fb7185', dir:'to right' },
+  { c1:'#06d6a0', c2:'#22d3ee', dir:'to right' },
+  { c1:'#f97316', c2:'#ffd166', dir:'to right' },
+  { c1:'#5569ff', c2:'#a78bfa', dir:'to right' },
+  { c1:'#34d399', c2:'#60a5fa', dir:'to right' },
+  { c1:'#fb7185', c2:'#f97316', dir:'to right' },
+];
+
+// ============================================================
+// 默认数据（含 subLabel 和 colorType）
+// ============================================================
+const DEFAULT_DATA = [
+  { label:'北京分公司', subLabel:'华北大区', value:9800, colorType:'gradient', color:'#5569ff', gradColor1:'#5569ff', gradColor2:'#22d3ee', gradDir:'to right' },
+  { label:'上海分公司', subLabel:'华东大区', value:8650, colorType:'gradient', color:'#ff6b6b', gradColor1:'#ff6b6b', gradColor2:'#ffd166', gradDir:'to right' },
+  { label:'广州分公司', subLabel:'华南大区', value:7200, colorType:'gradient', color:'#a78bfa', gradColor1:'#a78bfa', gradColor2:'#fb7185', gradDir:'to right' },
+  { label:'深圳分公司', subLabel:'华南大区', value:6900, colorType:'gradient', color:'#06d6a0', gradColor1:'#06d6a0', gradColor2:'#22d3ee', gradDir:'to right' },
+  { label:'成都分公司', subLabel:'西南大区', value:5400, colorType:'solid',    color:'#a78bfa', gradColor1:'#a78bfa', gradColor2:'#8b5cf6', gradDir:'to right' },
+  { label:'杭州分公司', subLabel:'华东大区', value:4800, colorType:'solid',    color:'#f97316', gradColor1:'#f97316', gradColor2:'#ffd166', gradDir:'to right' },
+];
+
+let dataItems = JSON.parse(JSON.stringify(DEFAULT_DATA));
+let animRAF = null;
+let isAnimating = false;
+
+// ============================================================
+// 工具：生成 CSS background 字符串
+// ============================================================
+function getBarBg(item) {
+  if (item.colorType === 'gradient') {
+    return `linear-gradient(${item.gradDir}, ${item.gradColor1}, ${item.gradColor2})`;
+  }
+  return item.color;
+}
+function getPreviewBg(item) {
+  return getBarBg(item);
+}
+
+// ============================================================
+// 初始化数据列表 UI
+// ============================================================
+function initDataUI() {
+  const container = document.getElementById('dataItems');
+  container.innerHTML = '';
+  dataItems.forEach((item, idx) => {
+    container.appendChild(createDataItemEl(item, idx));
+  });
+}
+
+function createDataItemEl(item, idx) {
+  const div = document.createElement('div');
+  div.className = 'data-item';
+
+  const isSolid = item.colorType !== 'gradient';
+  const dotBg = getPreviewBg(item);
+
+  div.innerHTML = `
+    <div class="data-item-header">
+      <div class="item-color-dot" id="dot_${idx}" style="background:${dotBg};" title="颜色预览"></div>
+      <div style="flex:1;display:flex;flex-direction:column;">
+        <input class="item-label-input" type="text" value="${escHtml(item.label)}" placeholder="主标签"
+          oninput="dataItems[${idx}].label=this.value;updateChartStatic();" />
+        <input class="item-sublabel-input" type="text" value="${escHtml(item.subLabel||'')}" placeholder="副标签（可选）"
+          oninput="dataItems[${idx}].subLabel=this.value;updateChartStatic();" />
+      </div>
+      <button class="btn-remove" onclick="removeDataItem(${idx})" title="删除">×</button>
+    </div>
+
+    <div class="item-value-row">
+      <input class="item-value-input" type="number" value="${item.value}" placeholder="数值" min="0"
+        oninput="dataItems[${idx}].value=parseFloat(this.value)||0;updateChartStatic();" />
+    </div>
+
+    <!-- 颜色区域 -->
+    <div class="item-color-section">
+      <div class="item-color-tabs">
+        <button class="color-tab ${isSolid?'active':''}" onclick="setColorType(${idx},'solid')">纯色</button>
+        <button class="color-tab ${!isSolid?'active':''}" onclick="setColorType(${idx},'gradient')">渐变色</button>
+      </div>
+
+      <!-- 纯色面板 -->
+      <div id="solidPanel_${idx}" style="display:${isSolid?'block':'none'}">
+        <div class="solid-color-row">
+          <div class="color-swatch" id="solidSwatch_${idx}" style="background:${item.color};"
+            onclick="document.getElementById('solidPicker_${idx}').click()"></div>
+          <input type="color" id="solidPicker_${idx}" value="${item.color}"
+            oninput="updateSolidColor(${idx},this.value)" />
+          <input type="text" class="color-hex-input" id="solidHex_${idx}" value="${item.color}" maxlength="7"
+            oninput="updateSolidHex(${idx},this.value)" />
+        </div>
+        <div class="preset-swatches">
+          ${SOLID_PRESETS.map(c=>`<div class="preset-chip" style="background:${c}" title="${c}"
+            onclick="updateSolidColor(${idx},'${c}')"></div>`).join('')}
+        </div>
+      </div>
+
+      <!-- 渐变面板 -->
+      <div id="gradPanel_${idx}" style="display:${!isSolid?'block':'none'}">
+        <div class="gradient-row">
+          <div class="gradient-preview" id="gradPreview_${idx}" style="background:linear-gradient(${item.gradDir},${item.gradColor1},${item.gradColor2});"></div>
+        </div>
+        <div class="gradient-color-pair">
+          <div class="grad-stop">
+            <div class="grad-stop-swatch" id="gs1Swatch_${idx}" style="background:${item.gradColor1};"
+              onclick="document.getElementById('gs1Picker_${idx}').click()"></div>
+            <input type="color" id="gs1Picker_${idx}" value="${item.gradColor1}" oninput="updateGrad(${idx},'c1',this.value)" />
+            <input type="text" class="grad-stop-hex" id="gs1Hex_${idx}" value="${item.gradColor1}" maxlength="7"
+              oninput="updateGradHex(${idx},'c1',this.value)" />
+          </div>
+          <div class="grad-arrow">→</div>
+          <div class="grad-stop">
+            <div class="grad-stop-swatch" id="gs2Swatch_${idx}" style="background:${item.gradColor2};"
+              onclick="document.getElementById('gs2Picker_${idx}').click()"></div>
+            <input type="color" id="gs2Picker_${idx}" value="${item.gradColor2}" oninput="updateGrad(${idx},'c2',this.value)" />
+            <input type="text" class="grad-stop-hex" id="gs2Hex_${idx}" value="${item.gradColor2}" maxlength="7"
+              oninput="updateGradHex(${idx},'c2',this.value)" />
+          </div>
+        </div>
+        <div class="grad-dir-row">
+          ${['to right','to left','to bottom','135deg','45deg'].map(d=>`
+            <button class="grad-dir-btn ${item.gradDir===d?'active':''}" onclick="updateGradDir(${idx},'${d}')">${dirLabel(d)}</button>
+          `).join('')}
+        </div>
+        <div class="preset-swatches">
+          ${GRAD_PRESETS.map((g,gi)=>`<div class="preset-chip" style="background:linear-gradient(${g.dir},${g.c1},${g.c2})"
+            onclick="applyGradPreset(${idx},${gi})" title="预设渐变"></div>`).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+  return div;
+}
+
+function dirLabel(d) {
+  return {
+    'to right':'→右', 'to left':'←左', 'to bottom':'↓下', '135deg':'↘斜', '45deg':'↗斜'
+  }[d] || d;
+}
+
+function escHtml(str) {
+  return (str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ============================================================
+// 颜色操作
+// ============================================================
+function setColorType(idx, type) {
+  dataItems[idx].colorType = type;
+  initDataUI();
+  updateChartStatic();
+}
+
+function updateSolidColor(idx, color) {
+  dataItems[idx].color = color;
+  // 同步UI局部（避免重建整个列表造成失焦）
+  const sw = document.getElementById(`solidSwatch_${idx}`);
+  const hex = document.getElementById(`solidHex_${idx}`);
+  const dot = document.getElementById(`dot_${idx}`);
+  if (sw) sw.style.background = color;
+  if (hex) hex.value = color;
+  if (dot) dot.style.background = getPreviewBg(dataItems[idx]);
+  const picker = document.getElementById(`solidPicker_${idx}`);
+  if (picker) picker.value = color;
+  updateChartStatic();
+}
+
+function updateSolidHex(idx, val) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(val)) return;
+  dataItems[idx].color = val;
+  const sw = document.getElementById(`solidSwatch_${idx}`);
+  const picker = document.getElementById(`solidPicker_${idx}`);
+  const dot = document.getElementById(`dot_${idx}`);
+  if (sw) sw.style.background = val;
+  if (picker) picker.value = val;
+  if (dot) dot.style.background = getPreviewBg(dataItems[idx]);
+  updateChartStatic();
+}
+
+function updateGrad(idx, which, color) {
+  if (which === 'c1') dataItems[idx].gradColor1 = color;
+  else dataItems[idx].gradColor2 = color;
+  refreshGradUI(idx);
+  updateChartStatic();
+}
+
+function updateGradHex(idx, which, val) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(val)) return;
+  if (which === 'c1') dataItems[idx].gradColor1 = val;
+  else dataItems[idx].gradColor2 = val;
+  refreshGradUI(idx);
+  updateChartStatic();
+}
+
+function updateGradDir(idx, dir) {
+  dataItems[idx].gradDir = dir;
+  // 重建此项以更新按钮 active 状态
+  const container = document.getElementById('dataItems');
+  const oldEl = container.children[idx];
+  const newEl = createDataItemEl(dataItems[idx], idx);
+  container.replaceChild(newEl, oldEl);
+  updateChartStatic();
+}
+
+function refreshGradUI(idx) {
+  const item = dataItems[idx];
+  const bg = `linear-gradient(${item.gradDir},${item.gradColor1},${item.gradColor2})`;
+  const preview = document.getElementById(`gradPreview_${idx}`);
+  const dot = document.getElementById(`dot_${idx}`);
+  const s1 = document.getElementById(`gs1Swatch_${idx}`);
+  const s2 = document.getElementById(`gs2Swatch_${idx}`);
+  const h1 = document.getElementById(`gs1Hex_${idx}`);
+  const h2 = document.getElementById(`gs2Hex_${idx}`);
+  const p1 = document.getElementById(`gs1Picker_${idx}`);
+  const p2 = document.getElementById(`gs2Picker_${idx}`);
+  if (preview) preview.style.background = bg;
+  if (dot) dot.style.background = bg;
+  if (s1) s1.style.background = item.gradColor1;
+  if (s2) s2.style.background = item.gradColor2;
+  if (h1) h1.value = item.gradColor1;
+  if (h2) h2.value = item.gradColor2;
+  if (p1) p1.value = item.gradColor1;
+  if (p2) p2.value = item.gradColor2;
+}
+
+function applyGradPreset(idx, gi) {
+  const g = GRAD_PRESETS[gi];
+  dataItems[idx].gradColor1 = g.c1;
+  dataItems[idx].gradColor2 = g.c2;
+  dataItems[idx].gradDir = g.dir;
+  refreshGradUI(idx);
+  // 重建以更新方向按钮
+  const container = document.getElementById('dataItems');
+  const oldEl = container.children[idx];
+  const newEl = createDataItemEl(dataItems[idx], idx);
+  container.replaceChild(newEl, oldEl);
+  updateChartStatic();
+}
+
+function addDataItem() {
+  const colors = ['#5569ff','#ff6b6b','#ffd166','#06d6a0','#a78bfa','#f97316','#22d3ee','#fb7185'];
+  const gi = dataItems.length % GRAD_PRESETS.length;
+  const g = GRAD_PRESETS[gi];
+  dataItems.push({
+    label: `数据项 ${dataItems.length + 1}`,
+    subLabel: '',
+    value: Math.round(Math.random() * 5000 + 1000),
+    colorType: 'gradient',
+    color: colors[dataItems.length % colors.length],
+    gradColor1: g.c1, gradColor2: g.c2, gradDir: g.dir,
+  });
+  initDataUI();
+  updateChartStatic();
+}
+
+function removeDataItem(idx) {
+  if (dataItems.length <= 1) return;
+  dataItems.splice(idx, 1);
+  initDataUI();
+  updateChartStatic();
+}
+
+// ============================================================
+// 背景色
+// ============================================================
+function syncBgColor(val) {
+  document.getElementById('bgColorHex').value = val;
+  document.getElementById('bgColorSwatch').style.background = val;
+  document.getElementById('chartContainer').style.background = val;
+}
+function syncBgColorHex(val) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(val)) return;
+  document.getElementById('bgColorPicker').value = val;
+  document.getElementById('bgColorSwatch').style.background = val;
+  document.getElementById('chartContainer').style.background = val;
+}
+
+// ============================================================
+// 缓动
+// ============================================================
+const easingFns = {
+  easeOutCubic: t => 1 - Math.pow(1-t, 3),
+  easeOutExpo:  t => t===1 ? 1 : 1 - Math.pow(2, -10*t),
+  easeInOutQuad: t => t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2,
+  linear: t => t,
+  easeOutBounce: t => {
+    const n=7.5625, d=2.75;
+    if (t<1/d) return n*t*t;
+    if (t<2/d) return n*(t-=1.5/d)*t+.75;
+    if (t<2.5/d) return n*(t-=2.25/d)*t+.9375;
+    return n*(t-=2.625/d)*t+.984375;
+  }
+};
+
+// ============================================================
+// 预设方案管理
+// ============================================================
+const PRESET_STORAGE_KEY = 'dynChart_presets';
+
+function loadPresetsFromStorage() {
+  try {
+    return JSON.parse(localStorage.getItem(PRESET_STORAGE_KEY) || '[]');
+  } catch { return []; }
+}
+
+function savePresetsToStorage(list) {
+  localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(list));
+}
+
+function renderPresetList() {
+  const list = loadPresetsFromStorage();
+  const container = document.getElementById('presetList');
+  if (!list.length) {
+    container.innerHTML = '<div style="font-size:12px;color:#556;text-align:center;padding:8px 0;">暂无保存的方案</div>';
+    return;
+  }
+  container.innerHTML = '';
+  list.forEach((preset, idx) => {
+    const item = document.createElement('div');
+    item.className = 'preset-item';
+    item.innerHTML = `
+      <span class="preset-item-name" title="点击套用 · ${preset.name}" onclick="applyPreset(${idx})">${preset.name}</span>
+      <button class="preset-item-btn preset-btn-apply" onclick="applyPreset(${idx})">套用</button>
+      <button class="preset-item-btn preset-btn-del" onclick="deletePreset(${idx})">删除</button>
+    `;
+    container.appendChild(item);
+  });
+}
+
+function savePreset() {
+  const nameEl = document.getElementById('presetNameInput');
+  const name = nameEl.value.trim();
+  if (!name) { nameEl.focus(); nameEl.style.borderColor = '#ff4466'; setTimeout(() => nameEl.style.borderColor = '', 1200); return; }
+
+  const cfg = getConfig();
+  const preset = {
+    name,
+    savedAt: new Date().toLocaleString('zh-CN'),
+    config: cfg,
+    dataItems: JSON.parse(JSON.stringify(dataItems)),
+  };
+
+  const list = loadPresetsFromStorage();
+  // 同名则覆盖
+  const existing = list.findIndex(p => p.name === name);
+  if (existing >= 0) list[existing] = preset;
+  else list.push(preset);
+
+  savePresetsToStorage(list);
+  nameEl.value = '';
+  renderPresetList();
+
+  // 短暂提示
+  const btn = document.querySelector('.btn-save-preset');
+  const orig = btn.textContent;
+  btn.textContent = '✓ 已保存';
+  btn.style.background = '#06d6a0';
+  setTimeout(() => { btn.textContent = orig; btn.style.background = ''; }, 1500);
+}
+
+function applyPreset(idx) {
+  const list = loadPresetsFromStorage();
+  const preset = list[idx];
+  if (!preset) return;
+
+  const cfg = preset.config;
+
+  // 批量设置控件值的辅助
+  const sv = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+  const srv = (id, valId, suffix, v) => {
+    const el = document.getElementById(id);
+    if (el) { el.value = v; const vEl = document.getElementById(valId); if (vEl) vEl.textContent = v + suffix; }
+  };
+
+  sv('mainTitle',     cfg.mainTitle);
+  sv('subTitle',      cfg.subTitle);
+  sv('fontFamily',    cfg.fontFamily);
+  sv('mainTitleFont', cfg.mainTitleFont ?? '');
+  sv('subTitleFont',  cfg.subTitleFont  ?? '');
+  sv('labelFont',     cfg.labelFont     ?? '');
+  sv('valueFont',     cfg.valueFont     ?? '');
+  sv('animEasing',    cfg.animEasing);
+  sv('bgColorHex',    cfg.bgColor);
+  sv('bgColorPicker', cfg.bgColor);
+  document.getElementById('bgColorSwatch').style.background = cfg.bgColor;
+
+  srv('mainTitleSize', 'mainTitleSizeVal', 'px',  cfg.mainTitleSize);
+  srv('subTitleSize',  'subTitleSizeVal',  'px',  cfg.subTitleSize);
+  srv('mainTitleGap',  'mainTitleGapVal',  'px',  cfg.mainTitleGap ?? 4);
+  srv('subTitleGap',   'subTitleGapVal',   'px',  cfg.subTitleGap  ?? 32);
+  srv('barHeight',     'barHeightVal',     'px',  cfg.barHeight);
+  srv('barGap',        'barGapVal',        'px',  cfg.barGap);
+  srv('barRadius',     'barRadiusVal',     'px',  cfg.barRadius);
+  srv('labelSize',     'labelSizeVal',     'px',  cfg.labelSize);
+  srv('valueSize',     'valueSizeVal',     'px',  cfg.valueSize);
+  srv('valueOffset',   'valueOffsetVal',   'px',  cfg.valueOffset);
+  srv('labelWidth',    'labelWidthVal',    'px',  cfg.labelWidth);
+  srv('chartWidth',    'chartWidthVal',    'px',  cfg.chartWidth);
+  srv('chartPadV',     'chartPadVVal',     'px',  cfg.chartPadV);
+  srv('chartPadH',     'chartPadHVal',     'px',  cfg.chartPadH);
+  srv('animDuration',  'animDurationVal',  '',    cfg.animDuration);
+  document.getElementById('animDurationVal').textContent = (cfg.animDuration / 1000).toFixed(1) + 's';
+
+  // 对齐按钮组
+  ['mainTitleAlign', 'subTitleAlign'].forEach(id => {
+    const val = cfg[id] || 'left';
+    document.getElementById(id).value = val;
+    const group = document.getElementById(id + 'Group');
+    if (group) {
+      group.querySelectorAll('.align-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === val);
+      });
+    }
+  });
+
+  // 还原数据项
+  if (preset.dataItems && preset.dataItems.length) {
+    dataItems = JSON.parse(JSON.stringify(preset.dataItems));
+    initDataUI();
+  }
+
+  updateChartStatic();
+}
+
+function deletePreset(idx) {
+  const list = loadPresetsFromStorage();
+  list.splice(idx, 1);
+  savePresetsToStorage(list);
+  renderPresetList();
+}
+
+function exportPresets() {
+  const list = loadPresetsFromStorage();
+  if (!list.length) { alert('还没有保存任何方案，无法导出。'); return; }
+  const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `dynChart-presets-${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importPresets(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!Array.isArray(data)) throw new Error('格式错误');
+      const existing = loadPresetsFromStorage();
+      // 合并：同名覆盖，新名追加
+      data.forEach(p => {
+        const i = existing.findIndex(x => x.name === p.name);
+        if (i >= 0) existing[i] = p;
+        else existing.push(p);
+      });
+      savePresetsToStorage(existing);
+      renderPresetList();
+      alert(`✅ 成功导入 ${data.length} 个方案（同名已合并）`);
+    } catch { alert('❌ 文件格式不正确，请选择有效的配置 JSON 文件'); }
+  };
+  reader.readAsText(file);
+  input.value = ''; // 允许重复导入同一文件
+}
+
+// ============================================================
+// 对齐按钮组辅助
+function setAlign(inputId, val, btn) {
+  document.getElementById(inputId).value = val;
+  // 更新按钮高亮
+  const group = btn.closest('.align-btn-group');
+  group.querySelectorAll('.align-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  updateChartStatic();
+}
+
+// ============================================================
+// 获取配置
+// ============================================================
+function getConfig() {
+  return {
+    mainTitle:      document.getElementById('mainTitle').value,
+    subTitle:       document.getElementById('subTitle').value,
+    fontFamily:     document.getElementById('fontFamily').value,
+    mainTitleFont:  document.getElementById('mainTitleFont').value  || '',
+    subTitleFont:   document.getElementById('subTitleFont').value   || '',
+    labelFont:      document.getElementById('labelFont').value      || '',
+    valueFont:      document.getElementById('valueFont').value      || '',
+    mainTitleSize:  parseInt(document.getElementById('mainTitleSize').value),
+    subTitleSize:   parseInt(document.getElementById('subTitleSize').value),
+    mainTitleAlign: document.getElementById('mainTitleAlign').value || 'left',
+    subTitleAlign:  document.getElementById('subTitleAlign').value  || 'left',
+    mainTitleGap:   parseInt(document.getElementById('mainTitleGap').value),
+    subTitleGap:    parseInt(document.getElementById('subTitleGap').value),
+    barHeight:     parseInt(document.getElementById('barHeight').value),
+    barGap:        parseInt(document.getElementById('barGap').value),
+    barRadius:     parseInt(document.getElementById('barRadius').value),
+    labelSize:     parseInt(document.getElementById('labelSize').value),
+    valueSize:     parseInt(document.getElementById('valueSize').value),
+    labelWidth:    parseInt(document.getElementById('labelWidth').value),
+    animDuration:  parseInt(document.getElementById('animDuration').value),
+    animEasing:    document.getElementById('animEasing').value,
+    bgColor:       document.getElementById('bgColorHex').value,
+    chartWidth:    parseInt(document.getElementById('chartWidth').value),
+    chartPadV:     parseInt(document.getElementById('chartPadV').value),
+    chartPadH:     parseInt(document.getElementById('chartPadH').value),
+    valueOffset:   parseInt(document.getElementById('valueOffset').value),
+  };
+}
+
+// ============================================================
+// 静态渲染
+// ============================================================
+function updateChartStatic() {
+  if (isAnimating) return;
+  const cfg = getConfig();
+  applyChartMeta(cfg);
+  renderBars(cfg, dataItems.map(d => d.value));
+}
+
+function applyChartMeta(cfg) {
+  const container = document.getElementById('chartContainer');
+  container.style.background = cfg.bgColor;
+  container.style.fontFamily = cfg.fontFamily;
+  container.style.maxWidth = cfg.chartWidth + 'px';
+  container.style.padding = `${cfg.chartPadV}px ${cfg.chartPadH}px`;
+
+  const mt = document.getElementById('chartMainTitle');
+  mt.textContent = cfg.mainTitle;
+  mt.style.fontSize = cfg.mainTitleSize + 'px';
+  mt.style.fontFamily = cfg.mainTitleFont || cfg.fontFamily;
+  mt.style.textAlign = cfg.mainTitleAlign || 'left';
+  mt.style.marginBottom = (cfg.mainTitleGap ?? 4) + 'px';
+
+  const st = document.getElementById('chartSubTitle');
+  st.textContent = cfg.subTitle;
+  st.style.fontSize = cfg.subTitleSize + 'px';
+  st.style.fontFamily = cfg.subTitleFont || cfg.fontFamily;
+  st.style.textAlign = cfg.subTitleAlign || 'left';
+  st.style.marginBottom = (cfg.subTitleGap ?? 32) + 'px';
+}
+
+// ============================================================
+// 渲染柱子
+// ============================================================
+function renderBars(cfg, currentValues) {
+  const barsEl = document.getElementById('chartBars');
+  barsEl.style.gap = cfg.barGap + 'px';
+  const maxVal = Math.max(...dataItems.map(d => d.value), 1);
+
+  barsEl.innerHTML = '';
+  dataItems.forEach((item, i) => {
+    const cv = currentValues[i];
+    const pct = cv / maxVal;
+
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+
+    // 标签列（主标签 + 副标签）
+    const labelWrap = document.createElement('div');
+    labelWrap.className = 'bar-label-wrap';
+    labelWrap.style.width = cfg.labelWidth + 'px';
+    labelWrap.style.fontFamily = cfg.labelFont || cfg.fontFamily;
+
+    const mainLbl = document.createElement('div');
+    mainLbl.className = 'bar-label-main';
+    mainLbl.style.fontSize = cfg.labelSize + 'px';
+    mainLbl.textContent = item.label;
+    labelWrap.appendChild(mainLbl);
+
+    if (item.subLabel) {
+      const subLbl = document.createElement('div');
+      subLbl.className = 'bar-label-sub';
+      subLbl.style.fontSize = Math.max(10, cfg.labelSize - 3) + 'px';
+      subLbl.textContent = item.subLabel;
+      labelWrap.appendChild(subLbl);
+    }
+
+    // 柱子
+    const track = document.createElement('div');
+    track.className = 'bar-track';
+
+    const fill = document.createElement('div');
+    fill.className = 'bar-fill';
+    fill.style.width = (pct * 100) + '%';
+    fill.style.height = cfg.barHeight + 'px';
+    fill.style.borderRadius = cfg.barRadius + 'px';
+    fill.style.background = getBarBg(item);
+
+    const valEl = document.createElement('div');
+    valEl.className = 'bar-value';
+    valEl.style.fontSize = cfg.valueSize + 'px';
+    valEl.style.fontFamily = cfg.valueFont || cfg.fontFamily;
+    // valueOffset > 0 = 远离柱子（右移），< 0 = 靠近/嵌入柱子
+    valEl.style.left = '100%';
+    valEl.style.right = 'auto';
+    valEl.style.marginLeft = cfg.valueOffset + 'px';
+    valEl.textContent = formatNum(cv);
+
+    fill.appendChild(valEl);
+    track.appendChild(fill);
+    row.appendChild(labelWrap);
+    row.appendChild(track);
+    barsEl.appendChild(row);
+  });
+}
+
+function formatNum(n) {
+  if (n >= 10000) return (n / 10000).toFixed(1) + '万';
+  return Math.round(n).toLocaleString('zh-CN');
+}
+
+// ============================================================
+// 播放动画
+// ============================================================
+function playAnimation() {
+  if (animRAF) cancelAnimationFrame(animRAF);
+  isAnimating = true;
+  const cfg = getConfig();
+  applyChartMeta(cfg);
+
+  const targets = dataItems.map(d => d.value);
+  const easeFn = easingFns[cfg.animEasing] || easingFns.easeOutCubic;
+  const duration = cfg.animDuration;
+  let startTime = null;
+
+  renderBars(cfg, targets.map(() => 0));
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(function step(ts) {
+      if (!startTime) startTime = ts;
+      const p = Math.min((ts - startTime) / duration, 1);
+      const ep = easeFn(p);
+      renderBars(cfg, targets.map(v => v * ep));
+      if (p < 1) {
+        animRAF = requestAnimationFrame(step);
+      } else {
+        renderBars(cfg, targets);
+        isAnimating = false;
+        animRAF = null;
+      }
+    });
+  });
+}
+
+// ============================================================
+// 重置
+// ============================================================
+function resetAnimation() {
+  if (animRAF) { cancelAnimationFrame(animRAF); animRAF = null; }
+  isAnimating = false;
+  const cfg = getConfig();
+  renderBars(cfg, dataItems.map(() => 0));
+}
+
+// ============================================================
+// 导出 HTML
+// ============================================================
+function exportHTML() {
+  const cfg = getConfig();
+  const barsData = dataItems.map(item => ({
+    label: item.label,
+    subLabel: item.subLabel || '',
+    value: item.value,
+    bg: getBarBg(item),
+  }));
+
+  const barsHTML = barsData.map(b => `
+    <div class="bar-row" data-target="${b.value}">
+      <div class="bar-label-wrap" style="width:${cfg.labelWidth}px;">
+        <div class="bar-label-main" style="font-size:${cfg.labelSize}px;">${escHtmlExport(b.label)}</div>
+        ${b.subLabel ? `<div class="bar-label-sub" style="font-size:${Math.max(10,cfg.labelSize-3)}px;">${escHtmlExport(b.subLabel)}</div>` : ''}
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" style="height:${cfg.barHeight}px;border-radius:${cfg.barRadius}px;background:${b.bg};width:0%;">
+          <div class="bar-value" style="font-size:${cfg.valueSize}px;"></div>
+        </div>
+      </div>
+    </div>`).join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>${escHtmlExport(cfg.mainTitle)}</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{background:#0a0c14;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:${cfg.fontFamily};}
+#chart{background:${cfg.bgColor};border-radius:20px;padding:${cfg.chartPadV}px ${cfg.chartPadH}px;max-width:${cfg.chartWidth}px;width:100%;box-shadow:0 0 60px rgba(0,0,0,.6);}
+.chart-main-title{font-size:${cfg.mainTitleSize}px;font-weight:800;color:#fff;margin-bottom:4px;}
+.chart-sub-title{font-size:${cfg.subTitleSize}px;color:#6677aa;margin-bottom:32px;}
+.chart-bars{display:flex;flex-direction:column;gap:${cfg.barGap}px;}
+.bar-row{display:flex;align-items:center;padding:3px 0;}
+.bar-label-wrap{text-align:right;padding-right:14px;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;}
+.bar-label-main{color:#aabbcc;white-space:nowrap;line-height:1.3;}
+.bar-label-sub{color:#556688;white-space:nowrap;margin-top:1px;line-height:1.2;}
+.bar-track{flex:1;position:relative;}
+.bar-fill{border-radius:${cfg.barRadius}px;overflow:visible;position:relative;display:flex;align-items:center;}
+.bar-value{position:absolute;left:100%;margin-left:${cfg.valueOffset}px;font-weight:700;color:#fff;white-space:nowrap;}
+</style>
+</head>
+<body>
+<div id="chart">
+  <div class="chart-main-title">${escHtmlExport(cfg.mainTitle)}</div>
+  <div class="chart-sub-title">${escHtmlExport(cfg.subTitle)}</div>
+  <div class="chart-bars">${barsHTML}</div>
+</div>
+<script>
+const easingFns={easeOutCubic:t=>1-Math.pow(1-t,3),easeOutExpo:t=>t===1?1:1-Math.pow(2,-10*t),easeInOutQuad:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,linear:t=>t,easeOutBounce:t=>{const n=7.5625,d=2.75;if(t<1/d)return n*t*t;if(t<2/d)return n*(t-=1.5/d)*t+.75;if(t<2.5/d)return n*(t-=2.25/d)*t+.9375;return n*(t-=2.625/d)*t+.984375;}};
+const rows=document.querySelectorAll('.bar-row');
+const targets=Array.from(rows).map(r=>parseFloat(r.dataset.target)||0);
+const maxVal=Math.max(...targets,1);
+const duration=${cfg.animDuration};
+const easeFn=easingFns['${cfg.animEasing}']||easingFns.easeOutCubic;
+function fmt(n){if(n>=10000)return(n/10000).toFixed(1)+'万';return Math.round(n).toLocaleString('zh-CN');}
+let start=null;
+function step(ts){
+  if(!start)start=ts;
+  const p=Math.min((ts-start)/duration,1),ep=easeFn(p);
+  rows.forEach((row,i)=>{
+    const cv=targets[i]*ep;
+    const fill=row.querySelector('.bar-fill');
+    fill.style.width=(cv/maxVal*100)+'%';
+    row.querySelector('.bar-value').textContent=fmt(cv);
+  });
+  if(p<1)requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+<\/script>
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `dynamic-chart-${Date.now()}.html`; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function escHtmlExport(str) {
+  return (str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ============================================================
+// 监听实时更新
+// ============================================================
+['mainTitle','subTitle','fontFamily'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) { el.addEventListener('input', updateChartStatic); el.addEventListener('change', updateChartStatic); }
+});
+
+// ============================================================
+// 初始化
+// ============================================================
+initDataUI();
+updateChartStatic();
+renderPresetList();
+
+// ============================================================
+// MP4 导出
+// ============================================================
+const MP4_SERVER = 'http://localhost:7789';
+
+function showMp4Panel() {
+  document.getElementById('mp4Overlay').style.display = 'flex';
+  checkServer();
+}
+function hideMp4Panel() {
+  document.getElementById('mp4Overlay').style.display = 'none';
+}
+
+async function checkServer() {
+  const statusEl = document.getElementById('mp4ServerStatus');
+  try {
+    const r = await fetch(MP4_SERVER + '/ping', { signal: AbortSignal.timeout(2000) });
+    if (r.ok) {
+      statusEl.textContent = '✅ 导出服务运行中';
+      statusEl.style.color = '#06d6a0';
+      document.getElementById('btnDoExport').disabled = false;
+    }
+  } catch {
+    statusEl.innerHTML = '⚠️ 导出服务未启动 — 请在终端运行：<br><code>node /Users/qianweide/Documents/动态图表/workbuddy版/export-server.js</code>';
+    statusEl.style.color = '#ffd166';
+    document.getElementById('btnDoExport').disabled = true;
+  }
+}
+
+async function doExportMp4() {
+  const cfg = getConfig();
+  const resVal  = document.getElementById('mp4Resolution').value;
+  const [rw, rh] = resVal.split('x').map(Number);
+  const animMs  = parseInt(document.getElementById('mp4AnimDuration').value) * 1000;
+  const holdMs  = parseInt(document.getElementById('mp4HoldDuration').value) * 1000;
+  const fps     = parseInt(document.getElementById('mp4Fps').value);
+
+  const payload = {
+    chartState: {
+      ...cfg,
+      dataItems: JSON.parse(JSON.stringify(dataItems)),
+    },
+    fps,
+    animDuration: animMs,
+    holdDuration: holdMs,
+    width:  rw,
+    height: rh,
+  };
+
+  const progressEl = document.getElementById('mp4Progress');
+  const btnExport  = document.getElementById('btnDoExport');
+  btnExport.disabled = true;
+  btnExport.textContent = '⏳ 导出中…';
+  progressEl.style.display = 'block';
+  progressEl.textContent = '正在截帧并合成视频，请稍候（4K 视频可能需要 1-3 分钟）…';
+
+  try {
+    const resp = await fetch(MP4_SERVER + '/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!resp.ok) {
+      const txt = await resp.text();
+      throw new Error(txt);
+    }
+
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `chart-export-${Date.now()}.mp4`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    progressEl.textContent = '✅ 导出完成！视频已开始下载。';
+    progressEl.style.color = '#06d6a0';
+  } catch (err) {
+    progressEl.textContent = '❌ 导出失败：' + err.message;
+    progressEl.style.color = '#ff6b6b';
+  } finally {
+    btnExport.disabled = false;
+    btnExport.textContent = '🎬 开始导出';
+  }
+}
+</script>
+
+<!-- ===== MP4 导出弹窗 ===== -->
+<div id="mp4Overlay" style="
+  display:none; position:fixed; inset:0; z-index:999;
+  background:rgba(0,0,0,0.7); backdrop-filter:blur(6px);
+  align-items:center; justify-content:center;">
+  <div style="
+    background:#1a1d27; border:1px solid #2e3250; border-radius:16px;
+    padding:28px 30px; width:440px; max-width:96vw; position:relative;">
+
+    <button onclick="hideMp4Panel()" style="
+      position:absolute; top:14px; right:16px; background:none; border:none;
+      color:#556; font-size:20px; cursor:pointer; line-height:1;">×</button>
+
+    <h2 style="font-size:16px;font-weight:700;color:#fff;margin-bottom:6px;">🎬 导出 MP4 视频</h2>
+    <p id="mp4ServerStatus" style="font-size:12px;color:#8899aa;margin-bottom:18px;line-height:1.5;">检测服务中…</p>
+
+    <!-- 分辨率 -->
+    <label style="display:block;font-size:12px;color:#8899aa;margin-bottom:5px;">分辨率</label>
+    <select id="mp4Resolution" style="
+      width:100%;background:#161828;border:1px solid #2e3250;border-radius:7px;
+      color:#dde;font-size:13px;padding:8px 10px;outline:none;margin-bottom:12px;">
+      <option value="3840x2160">4K — 3840 × 2160</option>
+      <option value="2560x1440">2K — 2560 × 1440</option>
+      <option value="1920x1080" selected>1080p — 1920 × 1080</option>
+      <option value="1280x720">720p — 1280 × 720</option>
+    </select>
+
+    <!-- 帧率 -->
+    <label style="display:block;font-size:12px;color:#8899aa;margin-bottom:5px;">帧率（FPS）</label>
+    <select id="mp4Fps" style="
+      width:100%;background:#161828;border:1px solid #2e3250;border-radius:7px;
+      color:#dde;font-size:13px;padding:8px 10px;outline:none;margin-bottom:12px;">
+      <option value="60">60 fps（流畅）</option>
+      <option value="30" selected>30 fps（推荐）</option>
+      <option value="24">24 fps（电影感）</option>
+    </select>
+
+    <!-- 动画时长 -->
+    <label style="display:block;font-size:12px;color:#8899aa;margin-bottom:5px;">动画时长（秒）</label>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <input type="range" id="mp4AnimDuration" min="1" max="10" step="0.5" value="2"
+        oninput="document.getElementById('mp4AnimDurationVal').textContent=this.value+'s'"
+        style="flex:1;accent-color:#5569ff;cursor:pointer;" />
+      <span id="mp4AnimDurationVal" style="font-size:12px;color:#7788cc;min-width:32px;text-align:right;">2s</span>
+    </div>
+
+    <!-- 停留时长 -->
+    <label style="display:block;font-size:12px;color:#8899aa;margin-bottom:5px;">动画结束后停留时长（秒）</label>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+      <input type="range" id="mp4HoldDuration" min="0" max="10" step="0.5" value="2"
+        oninput="document.getElementById('mp4HoldDurationVal').textContent=this.value+'s'"
+        style="flex:1;accent-color:#5569ff;cursor:pointer;" />
+      <span id="mp4HoldDurationVal" style="font-size:12px;color:#7788cc;min-width:32px;text-align:right;">2s</span>
+    </div>
+
+    <!-- 进度/错误提示 -->
+    <p id="mp4Progress" style="display:none;font-size:12px;color:#aabbcc;
+      background:#12141f;border-radius:8px;padding:10px 12px;margin-bottom:14px;line-height:1.6;"></p>
+
+    <button id="btnDoExport" onclick="doExportMp4()" disabled style="
+      width:100%;background:linear-gradient(135deg,#5569ff,#3344dd);
+      border:none;border-radius:10px;color:#fff;font-size:14px;font-weight:600;
+      padding:12px;cursor:pointer;transition:opacity 0.2s;">
+      🎬 开始导出
+    </button>
+    <p style="font-size:11px;color:#445;margin-top:10px;text-align:center;">
+      4K 视频合成可能需要 1–3 分钟，请勿关闭页面
+    </p>
+  </div>
+</div>
+
+</body>
+</html>
